@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(npm create *)",
+      "Bash(mkdir -p /tmp/mafia-init)",
+      "Read(//tmp/**)",
+      "Bash(npx tailwindcss *)",
+      "Bash(./node_modules/.bin/tailwindcss init *)",
+      "Bash(node_modules/.bin/tailwindcss init *)",
+      "Bash(/Users/eminazeroglu/MyJobs/FrontEnd/MafiaGame/node_modules/.bin/tailwindcss --version)",
+      "Bash(/Users/eminazeroglu/MyJobs/FrontEnd/MafiaGame/node_modules/.bin/tailwindcss init *)",
+      "Bash(npm run *)",
+      "Bash(curl -s http://localhost:5174)"
+    ]
+  }
+}
