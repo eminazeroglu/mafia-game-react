@@ -5,15 +5,17 @@ import { assignRoles } from '../utils/roleAssigner';
 export async function startGame(roomId, players, config) {
   const assigned = assignRoles(players, config);
 
+  // phase: null + round: 0 → host explicit olaraq "Gecəni Başlat" basana qədər heç bir faza yoxdur.
+  // Canlı rejimdə host fiziki olaraq aparır → faza heç vaxt set olunmur, app-də phase indicator görsənmir.
   await updateDoc(doc(db, 'rooms', roomId), {
     players: assigned,
     status:  'playing',
-    phase:   'night',
-    round:   1,
+    phase:   null,
+    round:   0,
     log: [{
-      round:     1,
-      phase:     'night',
-      event:     'Oyun başladı. İlk gecə...',
+      round:     0,
+      phase:     null,
+      event:     'Oyun başladı. Rollar paylandı.',
       timestamp: new Date().toISOString(),
     }],
   });

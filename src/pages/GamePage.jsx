@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
 import { useGame } from '../hooks/useGame';
 import { openCard } from '../services/game.service';
@@ -9,7 +10,84 @@ import PlayerList from '../components/game/PlayerList';
 import PhaseIndicator from '../components/game/PhaseIndicator';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import Button from '../components/ui/Button';
+import Badge from '../components/ui/Badge';
+import { ROLES } from '../utils/roles';
+import { saveRoomToHistory } from '../utils/roomHistory';
+import Avatar from '../components/ui/Avatar';
 import toast from 'react-hot-toast';
+
+// Aparıcı görünüşü — bütün rollar açıq
+function ModeratorView({ room }) {
+  const alive = room.players.filter(p => p.isAlive);
+  const dead  = room.players.filter(p => !p.isAlive);
+
+  return (
+    <PageWrapper>
+      <div className="space-y-4">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-xl">👑</span>
+          <div>
+            <h1 className="font-display text-lg font-bold text-white">Aparıcı Görünüşü</h1>
+            <p className="text-xs text-gold-400">Bütün rollar sənin üçün açıqdır</p>
+          </div>
+        </div>
+
+        {room.mode === 'app' && room.phase && (
+          <PhaseIndicator phase={room.phase} round={room.round} />
+        )}
+
+        <div className="card-noir p-4">
+          <p className="text-xs text-gray-500 uppercase tracking-wider mb-3">
+            Sağ qalanlar ({alive.length})
+          </p>
+          <div className="space-y-2">
+            {alive.map((p, i) => {
+              const role = p.role ? ROLES[p.role] : null;
+              return (
+                <motion.div
+                  key={p.uid}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.04 }}
+                  className="flex items-center gap-3 p-2.5 bg-noir-700 rounded-xl border border-noir-600"
+                >
+                  <Avatar src={p.photoURL} name={p.name} size="sm" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white truncate">{p.name}</p>
+                    {role && (
+                      <p className="text-xs text-gray-500">{role.emoji} {role.name}</p>
+                    )}
+                  </div>
+                  {role && <Badge color={role.color}>{role.name}</Badge>}
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+
+        {dead.length > 0 && (
+          <div className="card-noir p-4 opacity-60">
+            <p className="text-xs text-gray-500 uppercase tracking-wider mb-3">
+              Çıxarılanlar ({dead.length})
+            </p>
+            <div className="space-y-2">
+              {dead.map(p => {
+                const role = p.role ? ROLES[p.role] : null;
+                return (
+                  <div key={p.uid} className="flex items-center gap-3 p-2.5 bg-noir-700 rounded-xl border border-noir-600">
+                    <Avatar src={p.photoURL} name={p.name} size="sm" />
+                    <p className="flex-1 text-sm text-gray-400 line-through truncate">{p.name}</p>
+                    {role && <Badge color={role.color}>{role.name}</Badge>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </PageWrapper>
+  );
+}
 
 function GamePage() {
   const { roomId }   = useParams();
@@ -23,6 +101,13 @@ function GamePage() {
       navigate(`/room/${roomId}/moderator`, { replace: true });
     }
   }, [loading, room, isHost, roomId, navigate]);
+
+  // Otaqda olduğu təsdiqləndikdə history-ə yaz
+  useEffect(() => {
+    if (!room || !user) return;
+    const isMember = room.players.some(p => p.uid === user.uid);
+    if (isMember || isHost) saveRoomToHistory(user.uid, roomId);
+  }, [room?.roomId, user?.uid]);
 
   if (loading) return (
     <div className="min-h-screen bg-noir-900 flex items-center justify-center">
@@ -39,6 +124,7 @@ function GamePage() {
     </div>
   );
 
+  // Oyun bitdi — hamı rolları görür
   if (room.status === 'finished') {
     return (
       <PageWrapper>
@@ -55,6 +141,12 @@ function GamePage() {
     );
   }
 
+  // Təyin edilmiş aparıcı — bütün rolları görür
+  const isDesignatedMod = room.moderatorUid === user?.uid;
+  if (isDesignatedMod) {
+    return <ModeratorView room={room} />;
+  }
+
   async function handleOpenCard() {
     try {
       await openCard(roomId, user.uid, room.players);
@@ -67,12 +159,7 @@ function GamePage() {
     <PageWrapper>
       <div className="space-y-5">
         <div className="flex items-center justify-between">
-          {room.phase && <PhaseIndicator phase={room.phase} round={room.round} />}
-          {isHost && (
-            <Link to={`/room/${roomId}/moderator`}>
-              <Button variant="ghost" size="sm">🎛️ Panel</Button>
-            </Link>
-          )}
+          {room.mode === 'app' && room.phase && <PhaseIndicator phase={room.phase} round={room.round} />}
         </div>
 
         <RoleCard player={currentPlayer} onOpen={handleOpenCard} />
@@ -80,7 +167,7 @@ function GamePage() {
         <div className="card-noir p-4">
           <PlayerList
             players={room.players}
-            showRoles={room.status === 'finished'}
+            showRoles={false}
             currentUid={user?.uid}
           />
         </div>

@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useRoom } from '../hooks/useRoom';
 import { startGame } from '../services/game.service';
 import { updateMode, leaveRoom, joinRoom, setRoomPin } from '../services/room.service';
+import { saveRoomToHistory } from '../utils/roomHistory';
 import PageWrapper from '../components/layout/PageWrapper';
 import ShareLink from '../components/lobby/ShareLink';
 import RoomConfig from '../components/lobby/RoomConfig';
@@ -46,6 +47,7 @@ function PinEntry({ room, user, onSuccess }) {
     setJoining(true);
     try {
       await joinRoom(room.roomId, user);
+      saveRoomToHistory(user.uid, room.roomId);
       onSuccess();
     } catch (e) {
       toast.error(e.message);
@@ -149,7 +151,7 @@ function PinManager({ room }) {
         </button>
       </div>
 
-      <div className="flex gap-2 items-center">
+      <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
         <div className="relative flex-1">
           <input
             type={showPin ? 'text' : 'password'}
@@ -165,7 +167,13 @@ function PinManager({ room }) {
             {showPin ? <EyeOff size={15} /> : <Eye size={15} />}
           </button>
         </div>
-        <Button onClick={save} loading={saving} size="sm" variant={pin ? 'primary' : 'ghost'}>
+        <Button
+          onClick={save}
+          loading={saving}
+          size="sm"
+          variant={pin ? 'primary' : 'ghost'}
+          className="w-full sm:w-auto"
+        >
           {room.pin ? 'Yenilə' : 'Qur'}
         </Button>
       </div>
@@ -202,17 +210,26 @@ function LobbyPage() {
     }
   }, [room?.status, roomId, navigate]);
 
-  // PIN yoxdursa — avtomatik qoşul (host xaric)
+  // Otaqda olduğu təsdiqləndikdə history-ə yaz + lazım gəlsə auto-join
   useEffect(() => {
-    if (!room || !user || autoJoinedRef.current) return;
+    if (!room || !user) return;
     const isMember = room.players.some(p => p.uid === user.uid);
     const isHost   = room.hostId === user.uid;
-    if (isMember || isHost) return;
-    if (room.pin) return; // PIN varsa, PinEntry ekranı idarə edir
+
+    if (isMember || isHost) {
+      saveRoomToHistory(user.uid, roomId);
+      return;
+    }
+
+    // Member deyil, host deyil → auto-join (PIN yoxdursa)
+    if (autoJoinedRef.current) return;
+    if (!user.displayName) return; // displayName yüklənənə qədər gözlə
+    if (room.pin) return;
 
     autoJoinedRef.current = true;
     setAutoJoining(true);
     joinRoom(roomId, user)
+      .then(() => saveRoomToHistory(user.uid, roomId))
       .catch(e => toast.error(e.message))
       .finally(() => setAutoJoining(false));
   }, [room, user, roomId]);

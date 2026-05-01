@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Info, ChevronDown, ChevronUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ROLES, RECOMMENDED_CONFIGS } from '../../utils/roles';
@@ -104,10 +104,14 @@ function RoomConfig({ room }) {
   const [config, setConfig]       = useState(room?.config || { maxPlayers: 8, roles: {} });
   const [saving, setSaving]       = useState(false);
   const [infoRole, setInfoRole]   = useState(null);
+  const isLocallyModifiedRef      = useRef(false);
 
+  // Yadda saxlanmamış local dəyişikliklər varsa — mode/pin/snapshot zamanı qorunur.
   useEffect(() => {
-    if (room?.config) setConfig(room.config);
-  }, [room]);
+    if (!room?.config) return;
+    if (isLocallyModifiedRef.current) return;
+    setConfig(room.config);
+  }, [room?.config]);
 
   const playerCount  = room?.players?.length || 0;
   const totalRoles   = ROLE_KEYS.reduce((s, k) => s + (config.roles[k] || 0), 0);
@@ -116,6 +120,7 @@ function RoomConfig({ room }) {
   const isValid      = totalCards === playerCount && playerCount >= 2;
 
   function change(roleKey, delta) {
+    isLocallyModifiedRef.current = true;
     setConfig(prev => ({
       ...prev,
       roles: {
@@ -126,6 +131,7 @@ function RoomConfig({ room }) {
   }
 
   function applyRecommended() {
+    isLocallyModifiedRef.current = true;
     const rec = RECOMMENDED_CONFIGS[playerCount] || RECOMMENDED_CONFIGS[6];
     setConfig(prev => ({ ...prev, roles: rec }));
   }
@@ -135,6 +141,7 @@ function RoomConfig({ room }) {
     setSaving(true);
     try {
       await updateConfig(room.roomId, config);
+      isLocallyModifiedRef.current = false;
       toast.success('Konfiqurasiya saxlanıldı!');
     } catch (e) {
       toast.error('Xəta: ' + e.message);

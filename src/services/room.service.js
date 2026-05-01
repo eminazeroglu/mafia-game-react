@@ -1,17 +1,26 @@
 import {
   doc, getDoc, setDoc, updateDoc, arrayUnion, arrayRemove, serverTimestamp,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { db, auth } from './firebase';
 import { generateUniqueCode } from '../utils/roomCode';
 
 export async function createRoom(user) {
   const roomId = await generateUniqueCode(db);
 
+  // displayName qeydiyyatdan dərhal sonra null ola bilər — auth.currentUser-dan al
+  let hostName  = user.displayName;
+  let hostPhoto = user.photoURL;
+  if (!hostName && auth.currentUser?.uid === user.uid) {
+    await auth.currentUser.reload();
+    hostName  = auth.currentUser.displayName;
+    hostPhoto = auth.currentUser.photoURL;
+  }
+
   await setDoc(doc(db, 'rooms', roomId), {
     roomId,
     hostId:    user.uid,
-    hostName:  user.displayName,
-    hostPhoto: user.photoURL,
+    hostName:  hostName || 'İstifadəçi',
+    hostPhoto: hostPhoto || null,
     createdAt: serverTimestamp(),
     status:    'lobby',
     mode:      'live',
@@ -50,10 +59,19 @@ export async function joinRoom(roomId, user) {
   const already = room.players.find(p => p.uid === user.uid);
   if (already) return;
 
+  // displayName qeydiyyatdan dərhal sonra null ola bilər — auth.currentUser-dan al
+  let displayName = user.displayName;
+  let photoURL    = user.photoURL;
+  if (!displayName && auth.currentUser?.uid === user.uid) {
+    await auth.currentUser.reload();
+    displayName = auth.currentUser.displayName;
+    photoURL    = auth.currentUser.photoURL;
+  }
+
   const player = {
     uid:             user.uid,
-    name:            user.displayName,
-    photoURL:        user.photoURL,
+    name:            displayName || 'İstifadəçi',
+    photoURL:        photoURL || null,
     role:            null,
     isAlive:         true,
     cardOpened:      false,

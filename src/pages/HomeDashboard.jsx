@@ -1,14 +1,120 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Plus, LogIn, BookOpen, Pencil, Check, X } from 'lucide-react';
+import { Plus, LogIn, BookOpen, Pencil, Check, X, Clock, Users, Trash2 } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
 import { useAuth } from '../hooks/useAuth';
 import { createRoom, joinRoom } from '../services/room.service';
 import { updateDisplayName } from '../services/auth.service';
+import { saveRoomToHistory, getRoomHistory, removeRoomFromHistory } from '../utils/roomHistory';
+import { db } from '../services/firebase';
 import PageWrapper from '../components/layout/PageWrapper';
 import Button from '../components/ui/Button';
 import Avatar from '../components/ui/Avatar';
 import toast from 'react-hot-toast';
+
+const STATUS_LABELS = {
+  lobby:    { label: 'Lobbi',        color: 'text-blue-400',  bg: 'bg-blue-400/10'  },
+  playing:  { label: 'Oyun davam edir', color: 'text-green-400', bg: 'bg-green-400/10' },
+  finished: { label: 'Bitmiş',       color: 'text-gray-500',  bg: 'bg-gray-500/10'  },
+};
+
+function getRoomUrl(room, uid) {
+  if (room.status === 'lobby')   return `/room/${room.roomId}`;
+  if (room.status === 'playing') return room.hostId === uid
+    ? `/room/${room.roomId}/moderator`
+    : `/room/${room.roomId}/game`;
+  return `/room/${room.roomId}`;
+}
+
+function RoomHistorySection({ user }) {
+  const [rooms, setRooms]     = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const ids = getRoomHistory(user.uid);
+    if (!ids.length) { setLoading(false); return; }
+
+    Promise.all(ids.map(id => getDoc(doc(db, 'rooms', id))))
+      .then(snaps => {
+        const result = [];
+        snaps.forEach((snap, i) => {
+          if (!snap.exists() || snap.data().status === 'finished') {
+            removeRoomFromHistory(user.uid, ids[i]);
+          } else {
+            result.push(snap.data());
+          }
+        });
+        setRooms(result);
+      })
+      .finally(() => setLoading(false));
+  }, [user.uid]);
+
+  function removeRoom(roomId) {
+    removeRoomFromHistory(user.uid, roomId);
+    setRooms(prev => prev.filter(r => r.roomId !== roomId));
+  }
+
+  if (loading) return null;
+  if (!rooms.length) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 15 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.05 }}
+      className="card-noir p-4"
+    >
+      <div className="flex items-center gap-2 mb-3">
+        <Clock size={14} className="text-gray-400" />
+        <p className="text-sm font-semibold text-white">Davam edən otaqlar</p>
+      </div>
+      <div className="space-y-2">
+        {rooms.map(room => {
+          const st = STATUS_LABELS[room.status] || STATUS_LABELS.lobby;
+          const isHost = room.hostId === user.uid;
+          return (
+            <div
+              key={room.roomId}
+              className="flex items-center gap-3 p-3 bg-noir-700 rounded-xl border border-noir-600"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="font-mono text-sm font-bold text-white tracking-wider">
+                    {room.roomId}
+                  </span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${st.color} ${st.bg}`}>
+                    {st.label}
+                  </span>
+                  {isHost && (
+                    <span className="text-xs text-gold-400">👑</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 text-gray-500 text-xs">
+                  <Users size={10} />
+                  <span>{room.players?.length || 0} oyunçu</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link to={getRoomUrl(room, user.uid)}>
+                  <button className="px-3 py-1.5 bg-crimson-500/20 hover:bg-crimson-500/30 text-crimson-400 text-xs font-medium rounded-lg transition-colors">
+                    Davam et
+                  </button>
+                </Link>
+                <button
+                  onClick={() => removeRoom(room.roomId)}
+                  className="p-1.5 text-gray-600 hover:text-gray-400 transition-colors"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </motion.div>
+  );
+}
 
 function HomeDashboard() {
   const { user }         = useAuth();
@@ -51,6 +157,7 @@ function HomeDashboard() {
     setCreating(true);
     try {
       const roomId = await createRoom(user);
+      saveRoomToHistory(user.uid, roomId);
       toast.success('Otaq yaradıldı!');
       navigate(`/room/${roomId}`);
     } catch (e) {
@@ -69,6 +176,7 @@ function HomeDashboard() {
     setJoining(true);
     try {
       await joinRoom(trimmed, user);
+      saveRoomToHistory(user.uid, trimmed);
       navigate(`/room/${trimmed}`);
     } catch (e) {
       toast.error(e.message);
@@ -122,6 +230,8 @@ function HomeDashboard() {
       </div>
 
       <div className="space-y-4">
+        <RoomHistorySection user={user} />
+
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}

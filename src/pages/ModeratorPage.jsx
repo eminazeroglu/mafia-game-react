@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useGame } from '../hooks/useGame';
 import { eliminatePlayer, changePhase, endGame } from '../services/game.service';
 import { setModerator } from '../services/room.service';
+import { saveRoomToHistory } from '../utils/roomHistory';
 import PageWrapper from '../components/layout/PageWrapper';
 import PhaseIndicator from '../components/game/PhaseIndicator';
 import GameLog from '../components/game/GameLog';
@@ -34,6 +35,11 @@ function ModeratorPage() {
       navigate(`/room/${roomId}/game`);
     }
   }, [loading, room, isHost, roomId, navigate]);
+
+  // Host history-ə yaz
+  useEffect(() => {
+    if (room && user && isHost) saveRoomToHistory(user.uid, roomId);
+  }, [room?.roomId, user?.uid]);
 
   if (loading) return (
     <div className="min-h-screen bg-noir-900 flex items-center justify-center">
@@ -127,14 +133,21 @@ function ModeratorPage() {
       <div className="space-y-5">
         <h1 className="font-display text-xl font-bold text-white">Aparıcı Paneli</h1>
 
-        {room.phase && (
-          <div className="flex items-center gap-3">
-            <PhaseIndicator phase={room.phase} round={room.round} />
-            {room.mode === 'app' && (
-              <Button onClick={handlePhaseChange} variant="ghost" size="sm">
-                {room.phase === 'night'
-                  ? <><Sun size={14} /> Gündüz</>
-                  : <><Moon size={14} /> Gecə</>}
+        {/* Faza idarəsi yalnız app rejimində. Canlı rejimdə host fiziki aparır. */}
+        {room.mode === 'app' && (
+          <div className="flex items-center gap-3 flex-wrap">
+            {room.phase ? (
+              <>
+                <PhaseIndicator phase={room.phase} round={room.round} />
+                <Button onClick={handlePhaseChange} variant="ghost" size="sm">
+                  {room.phase === 'night'
+                    ? <><Sun size={14} /> Gündüzü Başlat</>
+                    : <><Moon size={14} /> Növbəti Gecə</>}
+                </Button>
+              </>
+            ) : (
+              <Button onClick={handlePhaseChange} variant="primary" size="sm">
+                <Moon size={14} /> Gecəni Başlat
               </Button>
             )}
           </div>
