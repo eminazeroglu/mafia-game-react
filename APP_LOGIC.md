@@ -400,8 +400,24 @@ rooms/{roomId}
 
 ---
 
+## DEV / TEST REJİMİ
+
+### Developer Paneli (yalnız `import.meta.env.DEV`)
+- **WHAT**: Lobby-də host üçün fake oyunçu (bot) əlavə etmə paneli — oyunu sürətli test etmək.
+- **WHERE**: `src/pages/LobbyPage.jsx` (`DevPanel` komponenti) + `src/services/room.service.js`.
+- **WHY**: Tək cihazda 6-8 nəfərlik oyunu sınamaq mümkün deyil; botlar bu boşluğu doldurur.
+- **Funksiyalar** (`room.service.js`):
+  - `addFakePlayers(roomId, count)` — `isFake: true` işarəli fake oyunçular əlavə edir (`uid: fake_xxxxxx`, ad: "Elvin (bot)" formatında).
+  - `clearFakePlayers(roomId)` — bütün `isFake` oyunçuları silir.
+- **Panel düymələri**: `+1`, `+3`, `Doldur (maxPlayers-ə qədər)`, `Botları sil`, `Doldur & Başlat` (doldurub dərhal `startGame` çağırır — Firestore-dan ən son `players` oxunur ki, stale olmasın).
+- **Qeyd**: Botlara da normal rol paylanır, eliminate oluna bilir. Production build-də panel render olunmur (`import.meta.env.DEV` qoruyucu).
+
+---
+
 ## SON YENİLƏNDİ
 
 **2026-05-01** — Faza məntiqi dəyişdi: `startGame` artıq avtomatik gecə qoymur, host explicit "Gecəni Başlat" basır. Canlı rejimdə PhaseIndicator hər yerdə gizlədilir.
 
 **2026-05-01** — PinManager mobile responsive: input və "Qur" düyməsi mobile-da bir-birinin altında, sm: və yuxarı yan-yana.
+
+**2026-06-14** — Developer Paneli əlavə olundu: dev mühitində otağa fake oyunçu (bot) əlavə edib oyunu sürətli test etmək. `addFakePlayers`/`clearFakePlayers` (room.service.js), `DevPanel` (LobbyPage.jsx).

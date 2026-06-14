@@ -1,11 +1,11 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Settings, Radio, Lock, RefreshCw, Eye, EyeOff } from 'lucide-react';
+import { Settings, Radio, Lock, RefreshCw, Eye, EyeOff, FlaskConical, UserPlus, Trash2, Play } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useRoom } from '../hooks/useRoom';
 import { startGame } from '../services/game.service';
-import { updateMode, leaveRoom, joinRoom, setRoomPin } from '../services/room.service';
+import { updateMode, leaveRoom, joinRoom, setRoomPin, addFakePlayers, clearFakePlayers } from '../services/room.service';
 import { saveRoomToHistory } from '../utils/roomHistory';
 import PageWrapper from '../components/layout/PageWrapper';
 import ShareLink from '../components/lobby/ShareLink';
@@ -192,6 +192,73 @@ function PinManager({ room }) {
   );
 }
 
+// ─── DEV paneli (yalnız development) ─────────────────────────────
+function DevPanel({ room, onQuickStart }) {
+  const [busy, setBusy] = useState(false);
+  const fakeCount   = room.players.filter(p => p.isFake).length;
+  const maxPlayers  = room.config?.maxPlayers || 8;
+  const fillTo      = Math.max(maxPlayers, 2);
+
+  async function add(count) {
+    setBusy(true);
+    try {
+      await addFakePlayers(room.roomId, count);
+      toast.success(`${count} bot əlavə edildi`);
+    } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function fill() {
+    const need = fillTo - room.players.length;
+    if (need <= 0) { toast('Otaq artıq doludur', { icon: '✅' }); return; }
+    await add(need);
+  }
+
+  async function clear() {
+    setBusy(true);
+    try {
+      await clearFakePlayers(room.roomId);
+      toast.success('Botlar silindi');
+    } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="rounded-2xl border border-dashed border-amber-600/50 bg-amber-950/20 p-4 space-y-3">
+      <div className="flex items-center gap-2">
+        <FlaskConical size={14} className="text-amber-400" />
+        <span className="text-sm font-semibold text-amber-300">Developer Paneli</span>
+        <span className="ml-auto text-xs text-amber-500/70 font-mono">{fakeCount} bot</span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <Button onClick={() => add(1)} disabled={busy} variant="ghost" size="sm" className="!border-amber-700/40 !text-amber-200">
+          <UserPlus size={13} /> +1
+        </Button>
+        <Button onClick={() => add(3)} disabled={busy} variant="ghost" size="sm" className="!border-amber-700/40 !text-amber-200">
+          <UserPlus size={13} /> +3
+        </Button>
+        <Button onClick={fill} disabled={busy} variant="ghost" size="sm" className="!border-amber-700/40 !text-amber-200">
+          Doldur ({fillTo})
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button onClick={clear} disabled={busy || fakeCount === 0} variant="ghost" size="sm" className="!border-red-800/40 !text-red-300">
+          <Trash2 size={13} /> Botları sil
+        </Button>
+        <Button onClick={() => onQuickStart(fill)} disabled={busy} size="sm" className="!bg-amber-600 hover:!bg-amber-500">
+          <Play size={13} /> Doldur & Başlat
+        </Button>
+      </div>
+
+      <p className="text-[11px] text-amber-600/60 leading-snug">
+        Bu panel yalnız development mühitində görünür. Botlar fake oyunçulardır — rol paylanır, öldürülə bilir.
+      </p>
+    </div>
+  );
+}
+
 // ─── Əsas LobbyPage ─────────────────────────────────────────────
 function LobbyPage() {
   const { roomId }               = useParams();
@@ -284,6 +351,28 @@ function LobbyPage() {
     }
   }
 
+  async function handleQuickStart(fillFn) {
+    setStarting(true);
+    try {
+      await fillFn();
+      // Firestore-dan ən son players siyahısını oxuyub başlat
+      const { doc, getDoc } = await import('firebase/firestore');
+      const { db } = await import('../services/firebase');
+      const snap = await getDoc(doc(db, 'rooms', roomId));
+      const fresh = snap.data();
+      if (fresh.players.length < 2) {
+        toast.error('Ən azı 2 oyunçu lazımdır');
+        return;
+      }
+      await startGame(roomId, fresh.players, fresh.config);
+      toast.success('Test oyunu başladı!');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setStarting(false);
+    }
+  }
+
   async function handleModeChange(mode) {
     try {
       await updateMode(roomId, mode);
@@ -359,6 +448,10 @@ function LobbyPage() {
 
         {isHost && (
           <>
+            {import.meta.env.DEV && (
+              <DevPanel room={room} onQuickStart={handleQuickStart} />
+            )}
+
             <PinManager room={room} />
 
             <div className="card-noir p-4">

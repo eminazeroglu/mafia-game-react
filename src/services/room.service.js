@@ -110,3 +110,54 @@ export async function setRoomPin(roomId, pin) {
 export async function setModerator(roomId, uid) {
   await updateDoc(doc(db, 'rooms', roomId), { moderatorUid: uid || null });
 }
+
+// ─── DEV / TEST: fake oyunçular ──────────────────────────────────
+// Yalnız development mühitində istifadə üçün — oyunu sürətli test etmək.
+const FAKE_NAMES = [
+  'Elvin', 'Nigar', 'Rəşad', 'Aysel', 'Murad', 'Leyla', 'Kamran', 'Günel',
+  'Tural', 'Səbinə', 'Orxan', 'Lalə', 'Vüqar', 'Pərvanə', 'Elçin', 'Aytən',
+];
+
+function makeFakePlayer(index) {
+  const name = FAKE_NAMES[index % FAKE_NAMES.length];
+  const rand = Math.random().toString(36).slice(2, 8);
+  return {
+    uid:             `fake_${rand}`,
+    name:            `${name} (bot)`,
+    photoURL:        null,
+    role:            null,
+    isAlive:         true,
+    cardOpened:      false,
+    joinedAt:        new Date().toISOString(),
+    eliminatedRound: null,
+    eliminatedBy:    null,
+    isFake:          true,
+  };
+}
+
+// Otağa `count` qədər fake oyunçu əlavə et
+export async function addFakePlayers(roomId, count = 1) {
+  const roomRef = doc(db, 'rooms', roomId);
+  const snap = await getDoc(roomRef);
+  if (!snap.exists()) throw new Error('Otaq tapılmadı.');
+
+  const room = snap.data();
+  const start = room.players.length;
+  const newPlayers = [];
+  for (let i = 0; i < count; i++) {
+    newPlayers.push(makeFakePlayer(start + i));
+  }
+  await updateDoc(roomRef, { players: [...room.players, ...newPlayers] });
+}
+
+// Bütün fake oyunçuları otaqdan sil
+export async function clearFakePlayers(roomId) {
+  const roomRef = doc(db, 'rooms', roomId);
+  const snap = await getDoc(roomRef);
+  if (!snap.exists()) return;
+
+  const room = snap.data();
+  await updateDoc(roomRef, {
+    players: room.players.filter(p => !p.isFake),
+  });
+}
